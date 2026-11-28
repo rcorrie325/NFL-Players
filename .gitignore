@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# Data (downloaded by the refresh job; never committed)
+/data/
+*.xlsx
+
+# Front end
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+
+# Local / editor
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
