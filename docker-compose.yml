@@ -1,0 +1,49 @@
+# Standalone local stack: http://127.0.0.1:18090
+#   docker compose up -d --build
+# The refresh job downloads nflverse data into the shared volume on start,
+# then refreshes on its schedule. The app mounts the volume read-only.
+name: nfl-players
+
+services:
+  app:
+    build: .
+    image: nfl-players:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18090:8000"
+    volumes:
+      - nfl-data:/data:ro
+    environment:
+      NFL_HOME_URL: ${NFL_HOME_URL:-https://ravicorrie.com/projects/nfl}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  refresh:
+    build: .
+    image: nfl-players:latest
+    depends_on: [app]
+    restart: unless-stopped
+    command: ["python", "-m", "nfl_players.refresh", "--loop"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "nfl_players.refresh", "--check"]
+      interval: 5m
+      start_period: 2m
+    volumes:
+      - nfl-data:/data
+    environment:
+      # Override to test failure handling, e.g. NFL_RELEASE_API=https://invalid.example/
+      NFL_RELEASE_API: ${NFL_RELEASE_API:-https://api.github.com/repos/nflverse/nflverse-data/releases/tags/stats_player}
+      NFL_DOWNLOAD_BASE: ${NFL_DOWNLOAD_BASE:-https://github.com/nflverse/nflverse-data/releases/download/stats_player}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+volumes:
+  nfl-data:
