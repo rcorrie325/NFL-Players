@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { api, Meta, PlayerSummary, Preset, Scoring } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { api, PlayerSummary } from "./api";
+import { ScoringPanel } from "./components/ScoringPanel";
+import { DEFAULT_STATE, loadStoredScoring, scoringFromParams, scoringToParams, storeScoring, toApiScoring, ScoringState } from "./scoring";
 import { CompareView } from "./components/CompareView";
 import { LeaderboardView } from "./components/LeaderboardView";
 import { TeamView } from "./components/TeamView";
@@ -12,21 +14,16 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "team", label: "Team vs team" },
   { id: "leaders", label: "Leaderboard" },
 ];
-const PRESETS: { id: Preset; label: string }[] = [
-  { id: "ppr", label: "PPR" },
-  { id: "half", label: "Half" },
-  { id: "standard", label: "Standard" },
-];
 const HOME_URL = import.meta.env.VITE_HOME_URL || "https://ravicorrie.com/projects/nfl";
 const REPO_URL = "https://github.com/rcorrie325/NFL-Players";
 
 function readUrl() {
   const u = new URLSearchParams(window.location.search);
   const tab = (["compare", "team", "leaders"] as Tab[]).find((t) => t === u.get("tab")) ?? "compare";
-  const preset = (["ppr", "half", "standard"] as Preset[]).find((p) => p === u.get("scoring")) ?? "ppr";
   const season = Number(u.get("season")) || null;
   const ids = (u.get("p") ?? "").split(",").filter((s) => /^[A-Za-z0-9-]{1,24}$/.test(s)).slice(0, 4);
-  return { tab, preset, season, ids };
+  const scoring: ScoringState = scoringFromParams(u) ?? loadStoredScoring() ?? DEFAULT_STATE;
+  return { tab, scoring, season, ids };
 }
 
 function useTheme(): [string | null, () => void] {
@@ -54,52 +51,12 @@ function useTheme(): [string | null, () => void] {
   return [theme, toggle];
 }
 
-function ScoringEditor({ meta, scoring, setScoring }: { meta: Meta; scoring: Scoring; setScoring: (s: Scoring) => void }) {
-  const base = meta.scoring.presets[scoring.preset];
-  return (
-    <fieldset className="custom-scoring">
-      <legend className="label">Custom scoring (starts from {scoring.preset.toUpperCase()})</legend>
-      <div className="custom-grid">
-        {meta.scoring.order.map((key) => {
-          const value = scoring.overrides[key] ?? base[key];
-          return (
-            <div className="field" key={key}>
-              <label htmlFor={`sc-${key}`}>{meta.scoring.labels[key] ?? key}</label>
-              <input
-                id={`sc-${key}`}
-                type="number"
-                step={key.endsWith("yards_score") ? 0.01 : 0.5}
-                min={-100}
-                max={100}
-                value={value}
-                onChange={(e) => {
-                  const v = e.target.value === "" ? NaN : Number(e.target.value);
-                  const overrides = { ...scoring.overrides };
-                  if (Number.isFinite(v) && v !== base[key] && Math.abs(v) <= 100) overrides[key] = v;
-                  else delete overrides[key];
-                  setScoring({ ...scoring, overrides });
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <p className="hint">
-        <button className="link-btn" type="button" onClick={() => setScoring({ ...scoring, overrides: {} })}>
-          Reset to {scoring.preset.toUpperCase()}
-        </button>{" "}
-        · Changes apply instantly to every view.
-      </p>
-    </fieldset>
-  );
-}
-
 export default function App() {
   const [initial] = useState(readUrl);
   const [tab, setTab] = useState<Tab>(initial.tab);
   const [season, setSeason] = useState<number | null>(initial.season);
-  const [scoring, setScoring] = useState<Scoring>({ preset: initial.preset, overrides: {} });
-  const [showCustom, setShowCustom] = useState(false);
+  const [scoringState, setScoringState] = useState<ScoringState>(initial.scoring);
+  const scoring = useMemo(() => toApiScoring(scoringState), [scoringState]);
   const [selected, setSelected] = useState<PlayerSummary[]>([]);
   const [theme, toggleTheme] = useTheme();
   const metaRes = useAsync(() => api.meta(), []);
@@ -120,10 +77,11 @@ export default function App() {
     const u = new URLSearchParams();
     u.set("tab", tab);
     u.set("season", String(activeSeason));
-    if (scoring.preset !== "ppr") u.set("scoring", scoring.preset);
+    scoringToParams(scoringState, u);
     if (selected.length) u.set("p", selected.map((p) => p.player_id).join(","));
     window.history.replaceState(null, "", `?${u.toString()}`);
-  }, [tab, activeSeason, scoring.preset, selected]);
+  }, [tab, activeSeason, scoringState, selected]);
+  useEffect(() => storeScoring(scoringState), [scoringState]);
 
   const homeUrl = meta?.home_url || HOME_URL;
   const dark = theme ? theme === "dark" : typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -133,7 +91,6 @@ export default function App() {
     if (!canAdd || selected.some((s) => s.player_id === p.player_id)) return;
     setSelected([...selected, p]);
   };
-  const customCount = Object.keys(scoring.overrides).length;
 
   return (
     <>
@@ -187,21 +144,6 @@ export default function App() {
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <span className="label" id="scoring-label">
-                  Scoring
-                </span>
-                <div className="seg" role="group" aria-labelledby="scoring-label">
-                  {PRESETS.map((p) => (
-                    <button key={p.id} type="button" aria-pressed={scoring.preset === p.id} onClick={() => setScoring({ preset: p.id, overrides: scoring.overrides })}>
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button className="btn" type="button" aria-expanded={showCustom} aria-controls="custom-scoring" onClick={() => setShowCustom(!showCustom)}>
-                Custom{customCount ? ` (${customCount})` : ""}
-              </button>
               {seasonMeta && (
                 <p className="hint num" style={{ margin: "0 0 8px" }}>
                   Through week {seasonMeta.max_week}
@@ -209,11 +151,7 @@ export default function App() {
                 </p>
               )}
             </div>
-            {showCustom && (
-              <div id="custom-scoring">
-                <ScoringEditor meta={meta} scoring={scoring} setScoring={setScoring} />
-              </div>
-            )}
+            <ScoringPanel meta={meta} state={scoringState} setState={setScoringState} />
             {tab === "compare" && <CompareView meta={meta} season={activeSeason} scoring={scoring} selected={selected} setSelected={setSelected} />}
             {tab === "team" && <TeamView meta={meta} season={activeSeason} scoring={scoring} />}
             {tab === "leaders" && (

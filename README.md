@@ -91,7 +91,7 @@ Inputs are validated with pydantic: id patterns, value ranges, at most 4 players
 ## Tests
 
 ```bash
-pytest                                  # 53 tests
+pytest                                  # 61 tests
 NFL_DATA_DIR=data pytest tests/test_nflverse_validation.py   # also check every stored season
 cd web && npm ci && npm run build       # typecheck and build the front end
 ```

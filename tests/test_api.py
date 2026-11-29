@@ -120,3 +120,38 @@ def test_no_data_gives_503(tmp_path, monkeypatch):
     c = TestClient(app_module.app)
     assert c.get("/api/health").status_code == 503
     assert c.get("/api/meta").status_code == 503
+
+
+ALL_KEYS = ["passing_yards_score", "td_score_passing", "interception_score", "sack_score", "rushing_yards_score",
+            "td_rushing", "receptions_score", "receiving_yards_score", "td_receiving", "fumble_score",
+            "conversion_score", "td_special_teams"]
+
+
+def test_meta_lists_every_scoring_key(client):
+    meta = client.get("/api/meta").json()["scoring"]
+    assert sorted(meta["order"]) == sorted(ALL_KEYS) == sorted(meta["default"])
+    assert all(k in meta["labels"] for k in ALL_KEYS)
+
+
+def test_every_key_accepted_in_post_and_get(client):
+    a, b = "00-0036900", "00-0039075"
+    overrides = {k: 0.5 for k in ALL_KEYS}
+    r = client.post("/api/compare", json={"player_ids": [a, b], "scoring": {"overrides": overrides}})
+    assert r.status_code == 200 and r.json()["scoring"] == overrides
+    r = client.get("/api/leaderboard", params={**overrides, "limit": 3})
+    assert r.status_code == 200 and r.json()["scoring"] == overrides
+    r = client.post("/api/team-compare", json={"team1": {"player_ids": [a], "starters": [a]},
+                                               "team2": {"player_ids": [b], "starters": [b]},
+                                               "scoring": {"overrides": overrides}})
+    assert r.status_code == 200 and r.json()["scoring"] == overrides
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "abc", "1000"])
+def test_get_scoring_rejects_bad_values(client, bad):
+    r = client.get("/api/leaderboard", params={"td_receiving": bad})
+    assert r.status_code == 422
+
+
+def test_post_scoring_rejects_unknown_key_and_message(client):
+    r = client.post("/api/compare", json={"player_ids": ["00-0036900", "00-0039075"], "scoring": {"overrides": {"bogus": 1}}})
+    assert r.status_code == 422 and "unknown scoring keys" in r.text
