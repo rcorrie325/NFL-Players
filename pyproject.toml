@@ -7,6 +7,8 @@ name = "nfl-players"
 version = "2.0.0"
 description = "Fantasy football player comparison toolkit and web app on nflverse data"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
   "pandas>=2.2",

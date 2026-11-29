@@ -143,3 +143,7 @@ browser ──► app container: FastAPI /api/* + static React build (same origi
 - `web/`: Vite, React and TypeScript, with hand-drawn SVG charts (y axes start at 0, there's a table view for each chart, and marker shapes as well as colors identify players). Fonts are Barlow and Barlow Condensed, self-hosted via Fontsource (OFL).
 
 The chart palette was validated for color-vision deficiency in both light and dark themes. There are no team logos, and headshots are deliberately not used.
+
+## License
+
+Code: MIT (see LICENSE). Data: nflverse, CC-BY-4.0.
