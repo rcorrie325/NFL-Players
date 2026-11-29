@@ -151,6 +151,7 @@ class Refresher:
             if prev.get("last_modified"):
                 headers["If-Modified-Since"] = prev["last_modified"]
         with self.client.stream("GET", url, headers=headers) as resp:
+            log.info("GET %s -> %s", name, resp.status_code)
             if resp.status_code == 304:
                 return False
             if resp.status_code != 200:
@@ -325,10 +326,18 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--once", action="store_true", help="run one refresh pass and exit (default)")
     mode.add_argument("--loop", action="store_true", help="run now, then on the in-season/offseason schedule")
     parser.add_argument("--data-dir", help="data directory (default $NFL_DATA_DIR or ./data)")
+    mode.add_argument("--check", action="store_true", help="health check: exit 0 if a pass finished in the last 8 days")
     parser.add_argument("--force", action="store_true", help="ignore caches and re-download, including frozen seasons")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines print signed redirect URLs
     root = store.data_dir(args.data_dir)
+    if args.check:
+        last = store.read_state(root).get("last_checked")
+        if not last:
+            return 1
+        age = utcnow() - dt.datetime.fromisoformat(last.replace("Z", "+00:00"))
+        return 0 if age < dt.timedelta(days=8) else 1
     if not args.loop:
         return 0 if run_once(root, args.force) else 1
     while True:

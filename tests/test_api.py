@@ -25,6 +25,14 @@ def test_health_and_meta(client):
     assert meta["current_season"] == 2025
     assert meta["attribution"]["text"] == "Data: nflverse (CC-BY-4.0)"
     assert set(meta["scoring"]["presets"]) == {"ppr", "half", "standard"}
+    assert meta["home_url"] == "https://ravicorrie.com/projects/nfl"
+
+
+def test_home_url_env(client, monkeypatch):
+    monkeypatch.setenv("NFL_HOME_URL", "https://example.org/x")
+    assert client.get("/api/meta").json()["home_url"] == "https://example.org/x"
+    monkeypatch.setenv("NFL_HOME_URL", "javascript:alert(1)")
+    assert client.get("/api/meta").json()["home_url"] == "https://ravicorrie.com/projects/nfl"
 
 
 def test_search(client):

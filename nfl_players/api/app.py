@@ -37,6 +37,13 @@ ATTRIBUTION = {
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
 }
 Position = Literal["QB", "RB", "WR", "TE"]
+DEFAULT_HOME_URL = "https://ravicorrie.com/projects/nfl"
+
+
+def home_url() -> str:
+    """The header's back link (NFL_HOME_URL); only http(s) URLs are accepted."""
+    url = os.environ.get("NFL_HOME_URL", DEFAULT_HOME_URL).strip()
+    return url if url.startswith(("https://", "http://")) else DEFAULT_HOME_URL
 
 
 # ---- data hub: loads stored data, reloads after a refresh ------------------
@@ -262,6 +269,7 @@ def meta():
         "scoring": {"default": DEFAULT_SCORING, "presets": PRESETS, "labels": SCORING_LABELS, "order": list(POSITIONAL_ORDER)},
         "limits": {"compare_max": MAX_COMPARE, "team_max": MAX_TEAM},
         "bench_rule": {"factor": 0.5, "min": 9.0},
+        "home_url": home_url(),
         "version": __version__,
     }
 
@@ -422,7 +430,7 @@ WEB_DIST = Path(os.environ.get("NFL_WEB_DIST", Path(__file__).resolve().parents[
 if WEB_DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
 
-    @app.get("/{path:path}", include_in_schema=False)
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
